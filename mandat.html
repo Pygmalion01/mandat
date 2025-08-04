@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Signature PDF en ligne</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 800px; margin: 20px auto; }
+  canvas { border: 1px solid #333; }
+  #pdf-viewer { width: 100%; height: 600px; border: 1px solid #ccc; margin-bottom: 10px; }
+  #signature-pad { border: 1px solid #333; }
+  button { margin-top: 10px; padding: 10px 20px; }
+</style>
+</head>
+<body>
+
+<h2>Demande de signature pour autoriser AUTO SIV à réaliser vos démarches d'immatriculation</h2>
+
+<!-- PDF affiché correctement -->
+<iframe id="pdf-viewer" 
+        src="https://drive.google.com/file/d/1Zwis2ey5bgOUMw9TmP8cJHXzIO3p2GlU/preview" 
+        width="100%" height="600" style="border:1px solid #ccc;">
+</iframe>
+
+<h3>Merci de signer le mandat ci-dessous :</h3>
+<canvas id="signature-pad" width="400" height="150"></canvas><br />
+<button id="clear">Effacer la signature</button>
+<button id="sign-pdf">Signer et télécharger le PDF</button>
+
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js"></script>
+<script>
+  const signaturePad = new SignaturePad(document.getElementById('signature-pad'));
+  // URL pour télécharger le PDF en binaire (utilisé pour modifier le PDF)
+  const pdfUrl = 'https://github.com/Pygmalion01/mandat/blob/main/mandat.pdf';
+
+  document.getElementById('clear').addEventListener('click', () => signaturePad.clear());
+
+  document.getElementById('sign-pdf').addEventListener('click', async () => {
+    if (signaturePad.isEmpty()) {
+      alert("Veuillez signer avant de continuer !");
+      return;
+    }
+
+    try {
+      // Charger le PDF existant en binaire
+      const existingPdfBytes = await fetch(pdfUrl).then(res => res.arrayBuffer());
+
+      // Charger le PDF avec pdf-lib
+      const pdfDoc = await PDFLib.PDFDocument.load(existingPdfBytes);
+
+      // Obtenir la première page
+      const page = pdfDoc.getPage(0);
+
+      // Taille de la page
+      const { width, height } = page.getSize();
+
+      // Récupérer la signature en image (base64 PNG)
+      const signatureDataUrl = signaturePad.toDataURL('image/png');
+
+      // Intégrer la signature dans le PDF
+      const pngImageBytes = await fetch(signatureDataUrl).then(res => res.arrayBuffer());
+      const pngImage = await pdfDoc.embedPng(pngImageBytes);
+
+      // Dimensions signature dans le PDF (ajuster selon besoin)
+      const sigWidth = 200;
+      const sigHeight = (pngImage.height / pngImage.width) * sigWidth;
+
+      // Position signature (bas droite, marges 50 pts)
+      const x = width - sigWidth - 50;
+      const y = 50;
+
+      // Dessiner la signature sur la page
+      page.drawImage(pngImage, {
+        x,
+        y,
+        width: sigWidth,
+        height: sigHeight,
+      });
+
+      // Sauvegarder PDF modifié
+      const pdfBytes = await pdfDoc.save();
+
+      // Proposer le téléchargement
+      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'document_signe.pdf';
+      link.click();
+
+    } catch (err) {
+      console.error(err);
+      alert("Erreur lors de la signature du PDF.");
+    }
+  });
+</script>
+
+</body>
+</html>
